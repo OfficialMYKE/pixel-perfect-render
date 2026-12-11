@@ -10,6 +10,7 @@ import { useLanguage } from "@/lib/i18n";
 export const Route = createFileRoute("/shop/")({
   head: () => ({
     meta: [
+      { property: "og:title", content: "Shop All — Authentic Vintage Store" }, { property: "og:description", content: "Browse the full Authentic Vintage Store archive of one-of-one vintage streetwear." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" },
       { title: "Shop All — Authentic Vintage Store" },
       {
         name: "description",

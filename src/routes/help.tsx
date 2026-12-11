@@ -5,6 +5,7 @@ import { useLanguage } from "@/lib/i18n";
 export const Route = createFileRoute("/help")({
   head: () => ({
     meta: [
+      { property: "og:title", content: "Help — Authentic Vintage Store" }, { property: "og:description", content: "FAQ, shipping, returns, size guide and contact — Authentic Vintage Store customer help." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" },
       { title: "Help — Authentic Vintage Store" },
       {
         name: "description",

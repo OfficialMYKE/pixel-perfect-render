@@ -11,6 +11,7 @@ import archiveStoreInterior from "@/assets/archive-store-interior.jpg";
 export const Route = createFileRoute("/about")({
   head: () => ({
     meta: [
+      { property: "og:title", content: "About — Authentic Vintage Store" }, { property: "og:description", content: "The story behind Authentic Vintage Store — curated vintage streetwear from New York." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" },
       { title: "About — Authentic Vintage Store" },
       {
         name: "description",

@@ -15,6 +15,10 @@ export const Route = createFileRoute("/product/$slug")({
     const product = getProduct(params.slug);
     return {
       meta: [
+        { property: "og:title", content: product ? `${product.name.en} — Authentic Vintage Store` : "Authentic Vintage Store" },
+        { property: "og:description", content: product?.description.en ?? "Authentic Vintage Store vintage streetwear." },
+        { property: "og:type", content: "website" },
+        { name: "twitter:card", content: "summary_large_image" },
         { title: product ? `${product.name.en} — Authentic Vintage Store` : "Authentic Vintage Store" },
         product
           ? { name: "description", content: product.description.en }

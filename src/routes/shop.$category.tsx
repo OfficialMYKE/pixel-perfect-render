@@ -17,7 +17,12 @@ export const Route = createFileRoute("/shop/$category")({
     }
   },
   head: ({ params }) => ({
-    meta: [{ title: `${getCategoryLabel(params.category, "en")} — Authentic Vintage Store` }],
+    meta: [
+      { name: "description", content: `Shop ${getCategoryLabel(params.category, "en")} in the Authentic Vintage Store archive.` },
+      { property: "og:title", content: `${getCategoryLabel(params.category, "en")} — Authentic Vintage Store` },
+      { property: "og:description", content: `Shop ${getCategoryLabel(params.category, "en")} in the Authentic Vintage Store archive.` },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },{ title: `${getCategoryLabel(params.category, "en")} — Authentic Vintage Store` }],
   }),
   component: CategoryPage,
 });

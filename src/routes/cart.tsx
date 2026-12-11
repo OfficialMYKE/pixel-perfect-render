@@ -5,7 +5,7 @@ import { useLanguage } from "@/lib/i18n";
 
 export const Route = createFileRoute("/cart")({
   head: () => ({
-    meta: [{ title: "Cart — Authentic Vintage Store" }, { name: "description", content: "Your Authentic Vintage Store cart." }],
+    meta: [{ property: "og:title", content: "Cart — Authentic Vintage Store" }, { property: "og:description", content: "Your Authentic Vintage Store cart." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" },{ title: "Cart — Authentic Vintage Store" }, { name: "description", content: "Your Authentic Vintage Store cart." }],
   }),
   component: CartPage,
 });
