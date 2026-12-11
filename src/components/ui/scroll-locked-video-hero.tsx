@@ -87,7 +87,7 @@ export default function MetroHero({ videoSrc, className }: MetroHeroProps) {
         {...(className ? { className } : {})}
         title={t.heroTitle}
         tagline={t.heroTagline}
-        scrollHint={es ? "DESLIZA" : "SCROLL"}
+        scrollHint={es ? "NUEVA YORK" : "NEW YORK"}
       />
 
       <main id="main-content">

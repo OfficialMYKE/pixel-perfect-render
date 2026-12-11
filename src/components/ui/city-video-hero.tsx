@@ -11,7 +11,14 @@ interface CityVideoHeroProps {
 
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 
-/** Scroll-scrub reveal, with an exit into the store and reverse re-entry. */
+/** Full reveal time in ms — the video advances on its own, scroll only nudges it. */
+const AUTO_MS = 13000;
+/** How much of the reveal a full scroll-through can add (diluted, never dominant). */
+const SCROLL_WEIGHT = 0.4;
+/** Smoothing factor: lower = softer, more dissolved motion. */
+const EASE = 0.06;
+
+/** Auto-playing reveal: the video runs by itself, scroll adds a soft, diluted nudge. */
 export default function CityVideoHero({ videoSrc = cityVideo.url, title, tagline, scrollHint, className = "" }: CityVideoHeroProps) {
   const sectionRef = useRef<HTMLElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -25,100 +32,79 @@ export default function CityVideoHero({ videoSrc = cityVideo.url, title, tagline
     const video = videoRef.current;
     const section = sectionRef.current;
     if (!video || !section) return;
+
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let duration = 0;
-    let target = 0;
+    let auto = 0;
     let current = 0;
     let frameId = 0;
-    let locked = false;
-    let lockY = 0;
-    let touchY = 0;
-    let previousY = window.scrollY;
+    let last = 0;
     let seeking = false;
     let failed = false;
     let started = false;
-    let previousBody: string | null = null;
+    let wasAtTop = true;
+
     const headerHeight = () => document.querySelector(".site-header")?.getBoundingClientRect().bottom ?? 0;
-    const atHero = () => section.getBoundingClientRect().top >= headerHeight() - 2 && section.getBoundingClientRect().top <= headerHeight() + 2;
-    const lock = () => {
-      if (locked || reduced || failed || duration <= 0) return;
-      lockY = window.scrollY;
-      previousBody = document.body.getAttribute("style");
-      Object.assign(document.body.style, { position: "fixed", top: `-${lockY}px`, left: "0", right: "0", width: "100%", overscrollBehavior: "none" });
-      locked = true;
-    }
-    const unlock = () => {
-      if (!locked) return;
-      locked = false;
-      if (previousBody === null) document.body.removeAttribute("style");
-      else document.body.setAttribute("style", previousBody);
-      window.scrollTo(0, lockY);
-      previousY = lockY;
-    }
+    const atTop = () => section.getBoundingClientRect().top >= headerHeight() - 2;
+
     const loaded = () => {
       duration = Number.isFinite(video.duration) ? video.duration : 0;
       video.pause();
       setReady(true);
       if (reduced) {
+        auto = 1;
         video.currentTime = duration * 0.92;
-        return;
       }
-      if (atHero()) lock();
     };
-    const error = () => { failed = true; setReady(false); unlock(); };
+    const error = () => { failed = true; setReady(false); };
     const seeked = () => { seeking = false; };
+
     video.addEventListener("loadeddata", loaded);
     video.addEventListener("error", error);
     video.addEventListener("seeked", seeked);
     if (video.readyState >= 2) loaded();
     else video.play().then(() => video.pause()).catch(() => undefined);
 
-    const delta = (amount: number) => {
-      if (!locked) return false;
-      if (amount > 0 && target >= 1 && current > 0.985) { unlock(); return false; }
-      target = clamp(target + amount / 3200);
-      if (target > 0) started = true;
-      return true;
-    }
-    const excluded = (event: Event) => event.target instanceof Element && Boolean(event.target.closest("header, button, a, input, select, textarea, [role=dialog], .ck"));
-    const wheel = (event: WheelEvent) => {
-      if (excluded(event)) return;
-      const amount = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1);
-      if (delta(amount)) event.preventDefault();
-    };
-    const touchStart = (event: TouchEvent) => { touchY = event.touches[0]?.clientY ?? 0; };
-    const touchMove = (event: TouchEvent) => {
-      if (excluded(event)) return;
-      const y = event.touches[0]?.clientY ?? touchY;
-      const amount = touchY - y;
-      touchY = y;
-      if (delta(amount)) event.preventDefault();
-    };
-    const key = (event: KeyboardEvent) => {
-      if (excluded(event)) return;
-      const amount = event.key === "ArrowDown" ? 100 : event.key === "ArrowUp" ? -100 : event.key === "PageDown" || event.key === " " ? 600 : event.key === "PageUp" ? -600 : 0;
-      if (amount && delta(amount)) event.preventDefault();
-      if (event.key === "Escape") unlock();
-    };
-    const scroll = () => {
-      const y = window.scrollY;
-      if (!locked && y < previousY && section.getBoundingClientRect().top >= headerHeight() - 2 && section.getBoundingClientRect().bottom > headerHeight()) lock();
-      previousY = y;
-    };
-    const frame = () => {
-      current += (target - current) * 0.18;
-      if (duration > 0 && !seeking && Math.abs(video.currentTime - current * Math.max(0, duration - 0.04)) > 0.025) {
+    const frame = (now: number) => {
+      const dt = last ? Math.min(now - last, 100) : 0;
+      last = now;
+
+      // Replay only when the hero comes back to the top after having been left.
+      const top = atTop();
+      if (!wasAtTop && top && auto > 0.05) auto = 0;
+      wasAtTop = top;
+
+      if (!reduced && !failed && auto < 1) {
+        auto = clamp(auto + dt / AUTO_MS);
+        if (auto > 0) started = true;
+      }
+
+      // Scroll contributes a diluted nudge, never the whole reveal.
+      const rect = section.getBoundingClientRect();
+      const scrolled = headerHeight() - rect.top;
+      const nudge = clamp(scrolled / (window.innerHeight * 1.2)) * SCROLL_WEIGHT;
+      const target = reduced ? 1 : clamp(auto + nudge);
+
+      current += (target - current) * EASE;
+      if (Math.abs(target - current) < 0.0008) current = target;
+
+      if (duration > 0 && !seeking && Math.abs(video.currentTime - current * Math.max(0, duration - 0.04)) > 0.05) {
         seeking = true;
         video.currentTime = current * Math.max(0, duration - 0.04);
       }
+
+      // Dissolve: soft while the title leaves, sharp while the city plays.
+      const dissolve = (1 - clamp(current / 0.3)) * 6 + clamp((current - 0.8) / 0.2) * 3;
       video.style.transform = `scale(${1 + current * 0.06})`;
-      const a = 1 - clamp(current / 0.35);
+      video.style.filter = `blur(${dissolve}px)`;
+
+      const a = 1 - clamp((current - 0.15) / 0.3);
       if (titleRef.current) {
         titleRef.current.style.opacity = String(a);
         titleRef.current.style.transform = `translateY(${(1 - a) * -24}px) scale(${0.96 + a * 0.04})`;
         titleRef.current.style.filter = `blur(${(1 - a) * 10}px)`;
       }
-      const b = clamp((current - 0.82) / 0.18);
+      const b = clamp((current - 0.72) / 0.23);
       if (taglineRef.current) {
         taglineRef.current.style.opacity = String(b);
         taglineRef.current.style.transform = `translateY(${(1 - b) * 20}px) scale(${0.97 + b * 0.03})`;
@@ -126,25 +112,16 @@ export default function CityVideoHero({ videoSrc = cityVideo.url, title, tagline
       }
       if (hintRef.current) hintRef.current.style.opacity = started ? "0" : "1";
       if (progressRef.current) progressRef.current.style.transform = `scaleX(${current})`;
+
       frameId = requestAnimationFrame(frame);
-    }
-    if (!reduced) frameId = requestAnimationFrame(frame);
-    window.addEventListener("wheel", wheel, { passive: false });
-    window.addEventListener("touchstart", touchStart, { passive: true });
-    window.addEventListener("touchmove", touchMove, { passive: false });
-    window.addEventListener("keydown", key);
-    window.addEventListener("scroll", scroll, { passive: true });
+    };
+    frameId = requestAnimationFrame(frame);
+
     return () => {
       cancelAnimationFrame(frameId);
       video.removeEventListener("loadeddata", loaded);
       video.removeEventListener("error", error);
       video.removeEventListener("seeked", seeked);
-      window.removeEventListener("wheel", wheel);
-      window.removeEventListener("touchstart", touchStart);
-      window.removeEventListener("touchmove", touchMove);
-      window.removeEventListener("keydown", key);
-      window.removeEventListener("scroll", scroll);
-      unlock();
     };
   }, [videoSrc]);
 
