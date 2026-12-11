@@ -11,14 +11,12 @@ interface CityVideoHeroProps {
 
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 
-/** Full reveal time in ms — the video advances on its own, scroll only nudges it. */
+/** Fallback reveal time in ms, used only if the browser refuses to autoplay. */
 const AUTO_MS = 13000;
-/** How much of the reveal a full scroll-through can add (diluted, never dominant). */
-const SCROLL_WEIGHT = 0.4;
 /** Smoothing factor: lower = softer, more dissolved motion. */
-const EASE = 0.06;
+const EASE = 0.08;
 
-/** Auto-playing reveal: the video runs by itself, scroll adds a soft, diluted nudge. */
+/** The video plays on its own; the title and tagline dissolve over it. */
 export default function CityVideoHero({ videoSrc = cityVideo.url, title, tagline, scrollHint, className = "" }: CityVideoHeroProps) {
   const sectionRef = useRef<HTMLElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -35,11 +33,11 @@ export default function CityVideoHero({ videoSrc = cityVideo.url, title, tagline
 
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let duration = 0;
-    let auto = 0;
     let current = 0;
     let frameId = 0;
     let last = 0;
-    let seeking = false;
+    let clock = 0;
+    let playing = false;
     let failed = false;
     let started = false;
     let wasAtTop = true;
@@ -47,51 +45,55 @@ export default function CityVideoHero({ videoSrc = cityVideo.url, title, tagline
     const headerHeight = () => document.querySelector(".site-header")?.getBoundingClientRect().bottom ?? 0;
     const atTop = () => section.getBoundingClientRect().top >= headerHeight() - 2;
 
+    const start = () => {
+      video.play().then(() => { playing = true; }).catch(() => { playing = false; });
+    };
+
     const loaded = () => {
       duration = Number.isFinite(video.duration) ? video.duration : 0;
-      video.pause();
       setReady(true);
       if (reduced) {
-        auto = 1;
+        clock = 1;
         video.currentTime = duration * 0.92;
+        return;
       }
+      start();
     };
     const error = () => { failed = true; setReady(false); };
-    const seeked = () => { seeking = false; };
 
     video.addEventListener("loadeddata", loaded);
     video.addEventListener("error", error);
-    video.addEventListener("seeked", seeked);
     if (video.readyState >= 2) loaded();
-    else video.play().then(() => video.pause()).catch(() => undefined);
+    else video.pause();
 
     const frame = (now: number) => {
       const dt = last ? Math.min(now - last, 100) : 0;
       last = now;
 
-      // Replay only when the hero comes back to the top after having been left.
+      // Coming back to the top replays the reveal from the beginning.
       const top = atTop();
-      if (!wasAtTop && top && auto > 0.05) auto = 0;
+      if (!wasAtTop && top && !reduced) {
+        clock = 0;
+        video.currentTime = 0;
+        start();
+      }
       wasAtTop = top;
 
-      if (!reduced && !failed && auto < 1) {
-        auto = clamp(auto + dt / AUTO_MS);
-        if (auto > 0) started = true;
+      let target: number;
+      if (reduced) {
+        target = 1;
+      } else if (playing && duration > 0 && !failed) {
+        // The video's own clock drives the reveal.
+        target = clamp(video.currentTime / duration);
+        clock = target;
+      } else {
+        clock = clamp(clock + dt / AUTO_MS);
+        target = clock;
       }
-
-      // Scroll contributes a diluted nudge, never the whole reveal.
-      const rect = section.getBoundingClientRect();
-      const scrolled = headerHeight() - rect.top;
-      const nudge = clamp(scrolled / (window.innerHeight * 1.2)) * SCROLL_WEIGHT;
-      const target = reduced ? 1 : clamp(auto + nudge);
+      if (clock > 0) started = true;
 
       current += (target - current) * EASE;
       if (Math.abs(target - current) < 0.0008) current = target;
-
-      if (duration > 0 && !seeking && Math.abs(video.currentTime - current * Math.max(0, duration - 0.04)) > 0.05) {
-        seeking = true;
-        video.currentTime = current * Math.max(0, duration - 0.04);
-      }
 
       // Dissolve: soft while the title leaves, sharp while the city plays.
       const dissolve = (1 - clamp(current / 0.3)) * 6 + clamp((current - 0.8) / 0.2) * 3;
@@ -121,7 +123,6 @@ export default function CityVideoHero({ videoSrc = cityVideo.url, title, tagline
       cancelAnimationFrame(frameId);
       video.removeEventListener("loadeddata", loaded);
       video.removeEventListener("error", error);
-      video.removeEventListener("seeked", seeked);
     };
   }, [videoSrc]);
 
